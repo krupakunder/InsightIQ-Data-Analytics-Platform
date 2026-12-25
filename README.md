@@ -1,30 +1,104 @@
-# InsightIQ
+# InsightIQ – Interactive Data Analytics Platform
 
-InsightIQ is a Flask, SQLite, Pandas and Plotly application for dataset upload, profiling, cleaning, analysis, rule-based insights, natural-language queries and PDF reporting. It includes Admin, HR Manager and Student dashboards, private drag-and-reorder dashboards, an integrated Ask Your Data panel, presentation mode and administrator history management.
+InsightIQ is a web-based data analytics platform designed to simplify data analysis through data cleaning, statistical exploration, interactive visualizations, and customizable dashboard creation. It helps users transform raw datasets into meaningful insights and generate analytical reports.
 
-Administrators can configure the maximum dataset upload size (5–100 MB) from **Application Settings**.
+# 🚀 Key Features
 
-Dashboard PDF chart images use the free Plotly/Kaleido renderer and require Google Chrome or Chromium on the machine.
+- User Authentication: Login system with role-based access.
+- Role-Based Dashboards: Separate dashboards for Admin, HR Manager, and Student.
+- Data Upload: Upload CSV, XLS, and XLSX datasets.
+- Data Cleaning: Handle missing values, remove duplicates, and convert data types.
+- Data Analysis: Perform statistical calculations and explore datasets.
+- Interactive Visualizations: Create Bar, Pie, Line, Histogram, Scatter, Heatmap, Box, and Area charts.
+- Dashboard Builder: Create, customize, edit, resize, and save interactive dashboards.
+- Interactive Slicers: Filter dashboard data using categorical, date-range, and numerical filters. Multiple filters can dynamically update charts and KPI cards.
+- Font Customization: Customize dashboard fonts, sizes, colours, and text alignment.
+- Edit Charts: Modify chart types, axes, aggregations, titles, and other chart settings.
+- Ask Your Data: Explore datasets using data-related questions and calculations.
+- Presentation Mode: Display dashboards in a presentation-friendly view.
+- PDF Export: Generate downloadable analytical reports with dashboard content.
+- Analysis History: Access previous analyses and activities.
+- User Management: Admin can manage users and assign roles.
+- Row and Column Management: Remove selected rows and columns during data preparation.
 
-## Setup
+# 👥 User Roles
 
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python app.py
-```
+Role| Description
+Admin| Manage users, monitor activities, and oversee the platform.
+HR Manager| Upload datasets, analyze employee data, and create dashboards.
+Student| Explore datasets, perform analysis, and build dashboards.
 
-## One-click Windows startup
+# 🛠️ Technologies Used
 
-After installing the dependencies once, double-click `run_insightiq.bat` in the project folder. It prefers the existing `.venv`, checks that the required packages are available, and opens InsightIQ in your default browser. The launcher does not install or upgrade packages automatically. If dependencies are missing, use the setup commands above, then run the batch file again. Keep its terminal window open while the server is running.
+Frontend
 
-Set the `SECRET_KEY` environment variable to a stable random secret before deploying. The generated local-development secret changes when the application restarts.
+- HTML5
+- CSS3
+- JavaScript
+- Bootstrap
+- Plotly.js
 
-## Demo Accounts
+Backend
 
-- Admin
-- HR Manager
-- Student
+- Python
+- Flask
+- Pandas
+- NumPy
 
-These are local demonstration accounts created on first startup. Change their passwords before sharing or deploying the app.
+Database
+
+- SQLite
+
+Reporting
+
+- ReportLab
+
+Development Tools
+
+- Visual Studio Code
+- Git
+- GitHub
+
+# 📁 Project Structure
+
+InsightIQ/
+│
+├── database/
+│   ├── db.py
+│   └── schema.sql
+│
+├── models/
+├── routes/
+├── services/
+├── static/
+├── templates/
+├── uploads/
+├── exports/
+│
+├── app.py
+├── config.py
+├── requirements.txt
+├── run_insightiq.bat
+├── .gitignore
+└── README.md
+
+# 🎯 Project Objective
+
+The objective of InsightIQ is to provide an accessible analytics environment where users can upload datasets, clean and analyze information, visualize results, and build interactive dashboards without depending on expensive analytics services.
+
+# 🔮 Future Enhancements
+
+- Advanced analytical capabilities.
+- Additional visualization options.
+- Enhanced dashboard customization.
+- Improved reporting and data exploration.
+
+# 👩‍💻 Project Information
+
+Project Name: InsightIQ
+Project Type: Data Analytics and Web Application
+Database: SQLite
+
+---
+
+InsightIQ – Transforming Data into Meaningful Insights.
