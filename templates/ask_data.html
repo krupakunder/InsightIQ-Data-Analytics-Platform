@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Ask Your Data - InsightIQ{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>Ask Your Data</h1><p>Ask questions about your dataset in natural language.</p></div></div>
+<section class="ask-layout card"><div class="ask-content"><form method="post" class="ask-form"><select name="dataset_id" required><option value="">Choose dataset</option>{% for d in datasets %}<option value="{{ d.id }}" {% if selected|string==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select><div class="question-row"><input name="question" value="{{ question }}" placeholder="e.g. What is the average sales value?" required><button type="submit">Ask</button></div></form><div class="examples"><span>Try these examples:</span><button type="button" class="example">Which department has the highest employee attrition?</button><button type="button" class="example">What are the missing values?</button><button type="button" class="example">Show the top five products by revenue.</button></div>{% if answer %}<div class="answer-card"><small>Answer</small><h2>{{ answer.answer }}</h2>{% if answer.calculation %}<p><b>Calculation:</b> {{ answer.calculation }}</p>{% endif %}</div>{% endif %}</div><div class="ask-art"><i class="fa-solid fa-robot"></i></div></section>
+{% endblock %}

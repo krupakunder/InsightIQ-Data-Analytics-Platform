@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Data Analysis - InsightIQ{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>Data Analysis</h1><p>Explore, clean and analyze your dataset.</p></div></div>
+<form method="get" class="dataset-picker">
+  <select name="dataset_id" required onchange="this.form.submit()">
+    <option value="">Select a dataset</option>
+    {% for d in datasets %}<option value="{{ d.id }}" {% if selected|string==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+  </select>
+</form>
+{% if selected %}
+{% with messages=get_flashed_messages(with_categories=true) %}
+  {% for category,message in messages %}<div class="alert alert-{{ 'danger' if category=='error' else 'success' }}">{{ message }}</div>{% endfor %}
+{% endwith %}
+<section class="card data-preview">
+  <div class="card-title"><h2>Dataset Profile</h2><span>{{ profile.rows }} rows · {{ profile.columns }} columns · {{ profile.duplicates }} duplicate rows</span></div>
+  <p class="working-copy-note">Manual row and column edits use your private working copy; the original upload is unchanged.</p>
+  <div class="table-responsive"><table><thead><tr><th>Column</th><th>Detected Type</th><th>Missing</th><th>Unique</th><th>Min</th><th>Max</th><th>Mean</th><th>Median</th><th>Std Dev</th></tr></thead><tbody>
+    {% for c in columns %}
+    <tr><td>{{ c }}</td><td>{{ profile.detected_types[c] }}</td><td>{{ profile.missing[c] }}</td><td>{{ profile.unique[c] }}</td>
+      {% set summary=profile.numeric_summaries|selectattr('column','equalto',c)|first %}
+      <td>{{ summary.min if summary else '—' }}</td><td>{{ summary.max if summary else '—' }}</td><td>{{ summary.mean if summary else '—' }}</td><td>{{ summary.median if summary else '—' }}</td><td>{{ summary.std if summary else '—' }}</td>
+    </tr>
+    {% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="card data-preview working-data-tools">
+  <div class="card-title"><h2>Modify Working Copy</h2>
+    {% if has_working_copy %}<a class="btn-primary" href="{{ url_for('analysis.download_clean',dataset_id=selected,kind='working') }}">Download Modified CSV</a>{% endif %}
+    {% if undo_available %}<form method="post"><input type="hidden" name="dataset_id" value="{{ selected }}"><button class="btn-secondary" name="action" value="undo_changes">Undo Last Deletion</button></form>{% endif %}
+  </div>
+  <div class="working-delete-grid">
+    <form method="post" id="deleteRowsForm" class="working-delete-panel">
+      <input type="hidden" name="dataset_id" value="{{ selected }}">
+      <h3>Delete Rows</h3>
+      <p>Select rows in the preview below. The first 100 rows are shown.</p>
+      <div class="selection-toolbar">
+        <button type="button" class="btn-secondary" id="selectAllRows">Select All Visible</button>
+        <button type="button" class="btn-secondary" id="clearRows">Clear Selection</button>
+        <span><b id="selectedRowCount">0</b> rows selected</span>
+        <button class="btn-delete" name="action" value="delete_rows" id="deleteRowsButton" disabled>Delete Selected Rows</button>
+      </div>
+      <div class="table-responsive"><table class="selectable-data-table"><thead><tr><th>Select</th>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>
+        {% for row in working_preview %}<tr><td><input class="row-selection" type="checkbox" name="row_indices" value="{{ row['index'] }}" aria-label="Select row {{ row['index'] + 1 }}"></td>{% for value in row['values'] %}<td>{{ value }}</td>{% endfor %}</tr>
+        {% else %}<tr><td colspan="{{ columns|length + 1 }}" class="empty">No rows to display.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </form>
+    <form method="post" id="deleteColumnsForm" class="working-delete-panel">
+      <input type="hidden" name="dataset_id" value="{{ selected }}">
+      <h3>Delete Columns</h3>
+      <p>At least one column must remain in the working dataset.</p>
+      <div class="column-selection-list">
+        {% for c in columns %}<label><input class="column-selection" type="checkbox" name="column_names" value="{{ c }}"> {{ c }}</label>{% endfor %}
+      </div>
+      <div class="selection-toolbar">
+        <button type="button" class="btn-secondary" id="selectAllColumns">Select All</button>
+        <button type="button" class="btn-secondary" id="clearColumns">Clear Selection</button>
+        <span><b id="selectedColumnCount">0</b> columns selected</span>
+        <button class="btn-delete" name="action" value="delete_columns" id="deleteColumnsButton" disabled>Delete Selected Columns</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<div class="analysis-layout">
+  <aside class="analysis-tools card">
+    <h2>Analysis</h2>
+    <form method="post"><input type="hidden" name="dataset_id" value="{{ selected }}"><button class="tool" name="action" value="stats">Descriptive Statistics</button></form>
+    <form method="post"><input type="hidden" name="dataset_id" value="{{ selected }}"><h3>Aggregate a column</h3><label class="check">Column<select name="column">{% for c in columns %}<option>{{ c }}</option>{% endfor %}</select></label><label class="check">Calculation<select name="aggregation">{% for op,label in aggregations.items() %}<option value="{{ op }}">{{ label }}</option>{% endfor %}</select></label><button class="btn-primary" name="action" value="aggregate">Calculate</button></form>
+    <form method="post"><input type="hidden" name="dataset_id" value="{{ selected }}"><h3>Date grouping</h3><label class="check">Date column<select name="date_column">{% for c in columns if profile.detected_types[c]=='DateTime' %}<option>{{ c }}</option>{% endfor %}</select></label><label class="check">Value column<select name="value_column">{% for c in columns %}<option>{{ c }}</option>{% endfor %}</select></label><label class="check">Period<select name="frequency"><option>day</option><option>month</option><option>quarter</option><option>year</option></select></label><label class="check">Calculation<select name="aggregation">{% for op,label in aggregations.items() %}<option value="{{ op }}">{{ label }}</option>{% endfor %}</select></label><button class="btn-primary" name="action" value="date_group">Group by date</button></form>
+    <form method="post"><input type="hidden" name="dataset_id" value="{{ selected }}"><input type="hidden" name="action" value="clean"><h3>Clean Data</h3>{% for op in [('drop_duplicates','Remove duplicates'),('fill_numeric','Fill numeric missing values'),('fill_categorical','Fill categorical missing values'),('convert_numeric','Convert numeric text')] %}<label class="check"><input type="checkbox" name="operations" value="{{ op[0] }}"> {{ op[1] }}</label>{% endfor %}<button class="btn-primary">Clean &amp; Preview</button></form>
+  </aside>
+  <section class="card chart-workspace">
+    <div class="chart-recommendations"><b>Suggested charts:</b> {% for item in recommendations %}<span>{{ item.type|title }}{% if item.y %} · {{ item.x }} vs {{ item.y }}{% else %} · {{ item.x }}{% endif %}</span>{% else %}<span>Upload data with numeric and categorical columns for chart suggestions.</span>{% endfor %}</div>
+    <form method="post" class="chart-form">
+      <input type="hidden" name="dataset_id" value="{{ selected }}">
+      <select name="chart_type"><option value="bar">Bar Chart</option><option value="line">Line Chart</option><option value="pie">Pie Chart</option><option value="scatter">Scatter Plot</option><option value="histogram">Histogram</option><option value="heatmap">Heatmap</option><option value="box">Box Plot</option><option value="area">Area Chart</option></select>
+      <select name="x_col" required>{% for c in columns %}<option>{{ c }}</option>{% endfor %}</select>
+      <select name="y_col"><option value="">Record count / category</option>{% for c in columns %}<option>{{ c }}</option>{% endfor %}</select>
+      <select name="aggregation">{% for op,label in aggregations.items() %}<option value="{{ op }}" {% if op=='sum' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <select name="filter_column"><option value="">No filter</option>{% for c in columns %}{% if profile.detected_types[c] in ['Categorical','String / Text','Boolean'] %}<option>{{ c }}</option>{% endif %}{% endfor %}</select>
+      <input name="filter_value" placeholder="Filter value"><input name="title" placeholder="Chart title">
+      <select name="dashboard_id"><option value="">Choose dashboard</option>{% for d in dashboards %}<option value="{{ d.id }}">{{ d.title }}</option>{% endfor %}</select>
+      <button class="btn-primary" name="action" value="chart">Generate</button><button class="btn-secondary" name="action" value="add_to_dashboard">Add to Dashboard</button>
+    </form>
+    {% if chart %}<div id="analysisChart"></div><script>const figure = JSON.parse({{ chart|tojson }}); Plotly.newPlot("analysisChart", figure.data, figure.layout, {responsive:true,displaylogo:false});</script>
+    {% else %}<p class="empty">Choose chart options and select Generate to view an interactive chart.</p>{% endif %}
+  </section>
+</div>
+
+{% if aggregate_result %}<section class="card data-preview"><h2>{{ aggregate_result.aggregation }} of {{ aggregate_result.column }}: {{ aggregate_result.value }}</h2></section>{% endif %}
+{% if stats %}<section class="card data-preview"><div class="card-title"><h2>Analysis Results</h2></div><div class="table-responsive"><table><thead><tr>{% for c in stats[0].keys() %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>{% for row in stats %}<tr>{% for c in row %}<td>{{ row[c] }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% if clean_preview is not none %}
+<section class="card data-preview"><div class="card-title"><h2>Cleaning Preview</h2>{% if clean_preview %}<a class="btn-primary" href="{{ url_for('analysis.download_clean',dataset_id=selected,kind='preview') }}">Download Cleaned Preview CSV</a>{% endif %}</div>
+  <p>Original: {{ profile.rows }} rows, {{ profile.duplicates }} duplicate rows, {{ profile.missing.values()|sum }} missing values. Preview: {{ clean_profile.rows }} rows, {{ clean_profile.duplicates }} duplicate rows, {{ clean_profile.missing.values()|sum }} missing values. The uploaded original and working copy remain unchanged until manual row or column edits are applied.</p>
+  {% if clean_preview %}<div class="table-responsive"><table><thead><tr>{% for c in clean_preview[0].keys() %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>{% for row in clean_preview %}<tr>{% for c in row %}<td>{{ row[c] }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">The cleaned preview contains no rows.</p>{% endif %}
+</section>
+{% endif %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const configureSelection = (selector, selectAllId, clearId, countId, buttonId, formId, noun) => {
+    const items = Array.from(document.querySelectorAll(selector));
+    const count = document.getElementById(countId);
+    const submit = document.getElementById(buttonId);
+    const update = () => {
+      const selected = items.filter(item => item.checked).length;
+      count.textContent = String(selected);
+      submit.disabled = selected === 0;
+    };
+    document.getElementById(selectAllId).addEventListener("click", () => {
+      items.forEach(item => { item.checked = true; });
+      update();
+    });
+    document.getElementById(clearId).addEventListener("click", () => {
+      items.forEach(item => { item.checked = false; });
+      update();
+    });
+    items.forEach(item => item.addEventListener("change", update));
+    document.getElementById(formId).addEventListener("submit", event => {
+      const selected = items.filter(item => item.checked).length;
+      if (!selected || !window.confirm(`Delete ${selected} selected ${noun}?`)) event.preventDefault();
+    });
+    update();
+  };
+  configureSelection(".row-selection", "selectAllRows", "clearRows", "selectedRowCount", "deleteRowsButton", "deleteRowsForm", "rows");
+  configureSelection(".column-selection", "selectAllColumns", "clearColumns", "selectedColumnCount", "deleteColumnsButton", "deleteColumnsForm", "columns");
+});
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}AI Insights - InsightIQ{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>AI Insights</h1><p>Discover findings and recommendations from your data.</p></div></div>
+<form method="get" class="dataset-picker"><select name="dataset_id" onchange="this.form.submit()"><option value="">Select a dataset</option>{% for d in datasets %}<option value="{{ d.id }}" {% if selected|string==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></form>
+{% if findings %}<div class="insights-layout"><section><h2 class="section-title"><i class="fa-solid fa-sparkles"></i> Key Insights</h2>{% for item in findings %}<article class="insight-card"><div class="insight-icon"><i class="fa-solid fa-circle-check"></i></div><div><h3>{{ item.title }}</h3><p>{{ item.finding }}</p><small>Derived: {{ item.derivation }}</small></div></article>{% endfor %}</section><aside class="recommendation"><h2>Business Recommendations</h2>{% for item in findings[:4] %}<div><i class="fa-solid fa-circle-check"></i><p>{{ item.finding }}</p></div>{% endfor %}</aside></div>
+{% else %}<section class="card empty-state"><i class="fa-solid fa-wand-magic-sparkles"></i><h2>Select a dataset to generate insights</h2><p>InsightIQ uses only real values from the selected dataset.</p></section>{% endif %}
+{% endblock %}

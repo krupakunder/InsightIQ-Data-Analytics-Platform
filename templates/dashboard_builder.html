@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block title %}Dashboard Builder - InsightIQ{% endblock %}
+{% block content %}
+<div id="dashboardBuilder" class="builder-page dashboard-builder{% if presentation %} presentation-mode{% endif %}" style="--dash-font-family:'{{ design.font_family }}';--dash-font-size:{{ design.font_size }}px;--dash-font-color:{{ design.font_color }};--dash-title-color:{{ design.chart_title_color }};--dash-text-align:{{ design.alignment }};--dash-font-weight:{% if design.bold %}700{% else %}400{% endif %};--dash-font-style:{% if design.italic %}italic{% else %}normal{% endif %}">
+  <div class="page-heading builder-heading">
+    <div><h1>Dashboard Builder</h1><p>Build a private dashboard from your own data.</p></div>
+    {% if dashboard %}
+    <div class="builder-heading-actions">
+      {% if not presentation %}<a class="btn-secondary" href="{{ url_for('builder.builder',dashboard_id=dashboard.id,presentation=1,dataset_id=source_dataset_id) }}">Presentation Mode</a>{% else %}<a class="btn-secondary" href="{{ url_for('builder.builder',dashboard_id=dashboard.id,dataset_id=source_dataset_id) }}">Exit Presentation</a><button type="button" class="btn-secondary" id="togglePresentationAsk" aria-pressed="false">Hide Ask Your Data</button>{% endif %}
+      <button type="button" class="btn-secondary" id="fullscreenToggle" aria-pressed="false">Enter Full Screen</button>
+      <form method="post" action="{{ url_for('builder.export_pdf',dashboard_id=dashboard.id) }}">
+        <input type="hidden" name="dataset_id" value="{{ source_dataset_id }}">
+        <input type="hidden" name="filter_column" value="{{ filter_column }}">
+        <input type="hidden" name="filter_value" value="{{ filter_value }}">
+        {% for slicer in slicers %}
+          {% set state=filter_state.get(slicer.id,{}) %}
+          {% if slicer.kind=='categorical' %}{% for value in state.get('values',[]) %}<input type="hidden" name="slicer_{{ slicer.id }}_value" value="{{ value }}">{% endfor %}
+          {% elif slicer.kind=='date' %}<input type="hidden" name="slicer_{{ slicer.id }}_start" value="{{ state.get('start','') }}"><input type="hidden" name="slicer_{{ slicer.id }}_end" value="{{ state.get('end','') }}">
+          {% elif slicer.kind=='numeric' %}<input type="hidden" name="slicer_{{ slicer.id }}_min" value="{{ state.get('min',slicer.minimum) }}"><input type="hidden" name="slicer_{{ slicer.id }}_max" value="{{ state.get('max',slicer.maximum) }}">{% endif %}
+        {% endfor %}
+        <button class="btn-secondary">Export PDF</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  {% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="alert alert-{{ 'danger' if category=='error' else 'success' }}">{{ message }}</div>{% endfor %}{% endwith %}
+
+  {% if not dashboard %}
+  <div class="builder-start">
+    <section class="card builder-card"><h2>Create a dashboard</h2><form method="post"><input type="hidden" name="action" value="create"><label>Dashboard title<input name="title" required placeholder="e.g. Quarterly sales review"></label><label>Description<textarea name="description" rows="3" placeholder="What will this dashboard explain?"></textarea></label><button class="btn-primary">Create Dashboard</button></form></section>
+    <section class="card builder-card"><h2>My dashboards</h2>{% for item in dashboards %}<div class="dashboard-link"><a href="{{ url_for('builder.builder',dashboard_id=item.id) }}"><b>{{ item.title }}</b><small>{{ item.updated_at }}</small></a><form method="post" action="{{ url_for('builder.builder',dashboard_id=item.id) }}" onsubmit="return confirm('Delete this private dashboard?')"><input type="hidden" name="action" value="delete"><button class="btn-delete">Delete</button></form></div>{% else %}<p class="empty">No saved dashboards yet.</p>{% endfor %}</section>
+  </div>
+  {% else %}
+  <div class="builder-controls">
+    <div class="dashboard-toolbar card">
+      <form method="get" class="dashboard-switch"><input type="hidden" name="dashboard_id" value="{{ dashboard.id }}"><label>Open dashboard<select onchange="location.href=this.value"><option value="">Select...</option>{% for item in dashboards %}<option value="{{ url_for('builder.builder',dashboard_id=item.id) }}" {% if item.id==dashboard.id %}selected{% endif %}>{{ item.title }}</option>{% endfor %}</select></label></form>
+      <form method="post" class="dashboard-edit"><input type="hidden" name="action" value="update"><input name="title" value="{{ dashboard.title }}" required aria-label="Dashboard title"><input name="description" value="{{ dashboard.description }}" placeholder="Description" aria-label="Dashboard description"><button class="btn-primary">Save</button></form>
+      <form method="post" onsubmit="return confirm('Delete this dashboard?')"><input type="hidden" name="action" value="delete"><button class="btn-delete">Delete Dashboard</button></form>
+    </div>
+    <section class="card filter-toolbar">
+      <form method="get" class="dashboard-filter">
+        <input type="hidden" name="dashboard_id" value="{{ dashboard.id }}">
+        <label>Dataset<select name="dataset_id" onchange="this.form.submit()">{% for d in datasets %}<option value="{{ d.id }}" {% if source_dataset_id|string==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+        <label>Quick filter column<select name="filter_column"><option value="">No quick filter</option>{% for col in source_columns %}{% if source_types.get(col) in ['Categorical','String / Text','Boolean'] %}<option value="{{ col }}" {% if filter_column==col %}selected{% endif %}>{{ col }}</option>{% endif %}{% endfor %}</select></label>
+        <label>Quick filter value<select name="filter_value"><option value="">All values</option>{% for value in filter_values %}<option value="{{ value }}" {% if filter_value==value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+        <button class="btn-secondary">Apply Quick Filter</button>
+      </form>
+      <form method="get"><input type="hidden" name="dashboard_id" value="{{ dashboard.id }}"><input type="hidden" name="dataset_id" value="{{ source_dataset_id }}"><button class="btn-secondary">Clear All Filters</button></form>
+    </section>
+
+    <section class="card slicer-panel">
+      <div class="card-title"><div><h2>Dashboard Slicers</h2><p>Combine filters; matching charts, KPIs and answers update together.</p></div></div>
+      <form method="get" class="slicer-filter-form">
+        <input type="hidden" name="dashboard_id" value="{{ dashboard.id }}"><input type="hidden" name="dataset_id" value="{{ source_dataset_id }}">
+        <input type="hidden" name="filter_column" value="{{ filter_column }}"><input type="hidden" name="filter_value" value="{{ filter_value }}">
+        {% for slicer in slicers %}
+          <div class="dashboard-slicer">
+            <div class="slicer-title"><b>{{ slicer.title }}</b><small>{{ slicer.dataset_name }} · {{ slicer.column }}</small></div>
+            {% if slicer.error %}<p class="alert alert-warning">{{ slicer.error }}</p>
+            {% elif slicer.kind=='categorical' %}
+              {% if slicer.selection=='single' %}<select name="slicer_{{ slicer.id }}_value"><option value="">All values</option>{% for value in slicer.options %}<option value="{{ value }}" {% if value in slicer.selected %}selected{% endif %}>{{ value }}</option>{% endfor %}</select>
+              {% else %}<select name="slicer_{{ slicer.id }}_value" multiple size="4" aria-label="Select values for {{ slicer.title }}">{% for value in slicer.options %}<option value="{{ value }}" {% if value in slicer.selected %}selected{% endif %}>{{ value }}</option>{% endfor %}</select><small>Use Ctrl or Cmd to select multiple values; no selection means all.</small>{% endif %}
+            {% elif slicer.kind=='date' %}
+              <label>From<input type="date" name="slicer_{{ slicer.id }}_start" value="{{ slicer.start }}" min="{{ slicer.minimum }}" max="{{ slicer.maximum }}"></label><label>To<input type="date" name="slicer_{{ slicer.id }}_end" value="{{ slicer.end }}" min="{{ slicer.minimum }}" max="{{ slicer.maximum }}"></label>
+            {% elif slicer.kind=='numeric' %}
+              <label>Minimum <output>{{ slicer.selected[0] }}</output><input type="range" class="numeric-slicer-range" name="slicer_{{ slicer.id }}_min" min="{{ slicer.minimum }}" max="{{ slicer.maximum }}" step="any" value="{{ slicer.selected[0] }}"></label>
+              <label>Maximum <output>{{ slicer.selected[1] }}</output><input type="range" class="numeric-slicer-range" name="slicer_{{ slicer.id }}_max" min="{{ slicer.minimum }}" max="{{ slicer.maximum }}" step="any" value="{{ slicer.selected[1] }}"></label>
+            {% endif %}
+          </div>
+        {% else %}<p class="empty">Add a slicer below to filter matching dashboard widgets.</p>{% endfor %}
+        {% if slicers %}<div class="slicer-actions"><button class="btn-primary">Apply Slicers</button><a class="btn-secondary" href="{{ url_for('builder.builder',dashboard_id=dashboard.id,dataset_id=source_dataset_id,filter_column=filter_column,filter_value=filter_value) }}">Clear Slicers</a></div>{% endif %}
+      </form>
+    </section>
+
+    <div class="builder-tools">
+      <details class="card builder-card"><summary>Add a chart</summary><form method="post" class="widget-form"><input type="hidden" name="action" value="add_chart"><label>Source dataset<select name="dataset_id">{% for d in datasets %}<option value="{{ d.id }}" {% if source_dataset_id|string==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label><label>Chart type<select name="chart_type">{% for chart_type in ['bar','line','pie','scatter','histogram','heatmap','box','area'] %}<option value="{{ chart_type }}">{{ chart_type|title }}</option>{% endfor %}</select></label><label>X-axis / category<select name="x_col" required>{% for col in source_columns %}<option value="{{ col }}">{{ col }}</option>{% endfor %}</select></label><label>Y-axis (optional)<select name="y_col"><option value="">Record count</option>{% for col in source_columns %}<option value="{{ col }}">{{ col }}</option>{% endfor %}</select></label><label>Aggregation<select name="aggregation">{% for operation,label in aggregations.items() %}<option value="{{ operation }}">{{ label }}</option>{% endfor %}</select></label><label>Chart title<input name="title" placeholder="Chart title"></label><label>X-axis label<input name="x_label" placeholder="Use column name"></label><label>Y-axis label<input name="y_label" placeholder="Use calculation name"></label><button class="btn-primary">Add to Dashboard</button></form></details>
+      <details class="card builder-card"><summary>Add a KPI</summary><form method="post" class="widget-form"><input type="hidden" name="action" value="add_kpi"><label>Dataset<select name="dataset_id">{% for d in datasets %}<option value="{{ d.id }}" {% if source_dataset_id|string==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label><label>Column<select name="column" required>{% for col in source_columns %}<option value="{{ col }}">{{ col }}</option>{% endfor %}</select></label><label>Calculation<select name="aggregation">{% for operation,label in aggregations.items() %}<option value="{{ operation }}">{{ label }}</option>{% endfor %}</select></label><label>Card title<input name="title" placeholder="e.g. Total Revenue"></label><button class="btn-primary">Add KPI</button></form></details>
+      <details class="card builder-card"><summary>Add a heading or explanation</summary><form method="post" class="widget-form"><input type="hidden" name="action" value="add_text"><label>Heading<input name="title" placeholder="Key finding"></label><label>Explanation<textarea name="text" required rows="3"></textarea></label><button class="btn-primary">Add Text</button></form></details>
+      <details class="card builder-card"><summary>Add a dashboard slicer</summary><form method="post" class="widget-form"><input type="hidden" name="action" value="add_slicer"><label>Dataset<select name="dataset_id">{% for d in datasets %}<option value="{{ d.id }}" {% if source_dataset_id|string==d.id|string %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label><label>Column<select name="column" required>{% for col in source_columns %}<option value="{{ col }}">{{ col }}</option>{% endfor %}</select></label><label>Slicer title<input name="title" placeholder="Use column name"></label><label>Selection mode<select name="selection"><option value="multiple">Multi-select list</option><option value="single">Single-select dropdown</option></select></label><button class="btn-primary">Add Slicer</button></form>
+        {% for slicer in slicers %}<details class="slicer-management"><summary>Edit {{ slicer.title }}</summary><form method="post" class="widget-form"><input type="hidden" name="action" value="update_slicer"><input type="hidden" name="slicer_id" value="{{ slicer.id }}"><input type="hidden" name="dataset_id" value="{{ slicer.dataset_id }}"><label>Column<select name="column" required>{% for col in slicer.column_options %}<option value="{{ col }}" {% if col==slicer.column %}selected{% endif %}>{{ col }}</option>{% endfor %}</select></label><label>Title<input name="title" value="{{ slicer.title }}"></label><label>Selection mode<select name="selection"><option value="multiple" {% if slicer.selection=='multiple' %}selected{% endif %}>Multi-select list</option><option value="single" {% if slicer.selection=='single' %}selected{% endif %}>Single-select dropdown</option></select></label><button class="btn-primary">Save Slicer</button></form><div class="slicer-manage-actions"><form method="post"><input type="hidden" name="action" value="move_slicer"><input type="hidden" name="slicer_id" value="{{ slicer.id }}"><input type="hidden" name="direction" value="up"><button class="btn-secondary">Move Up</button></form><form method="post"><input type="hidden" name="action" value="move_slicer"><input type="hidden" name="slicer_id" value="{{ slicer.id }}"><input type="hidden" name="direction" value="down"><button class="btn-secondary">Move Down</button></form><form method="post"><input type="hidden" name="action" value="remove_slicer"><input type="hidden" name="slicer_id" value="{{ slicer.id }}"><button class="btn-delete">Remove</button></form></div></details>{% endfor %}
+      </details>
+      <details class="card builder-card design-panel"><summary>Design and format</summary><form method="post" id="designForm" class="design-form"><input type="hidden" name="action" value="save_design">
+        <label>Font family<select name="font_family" id="designFont">{% for family in ['Segoe UI','Arial','Georgia','Tahoma','Trebuchet MS','Verdana'] %}<option value="{{ family }}" {% if design.font_family==family %}selected{% endif %}>{{ family }}</option>{% endfor %}</select></label>
+        <label>Font size (12–24 px)<input type="number" min="12" max="24" name="font_size" id="designSize" value="{{ design.font_size }}" required></label>
+        <label>Font colour<input type="color" name="font_color" id="designColor" value="{{ design.font_color }}"></label>
+        <label>Text alignment<select name="alignment" id="designAlignment">{% for alignment in ['left','center','right'] %}<option value="{{ alignment }}" {% if design.alignment==alignment %}selected{% endif %}>{{ alignment|title }}</option>{% endfor %}</select></label>
+        <label>Chart title colour<input type="color" name="chart_title_color" id="designChartTitle" value="{{ design.chart_title_color }}"></label>
+        <label>Chart label colour<input type="color" name="chart_text_color" id="designChartText" value="{{ design.chart_text_color }}"></label>
+        <label>Chart background<input type="color" name="chart_background_color" id="designChartBackground" value="{{ design.chart_background_color }}"></label>
+        <label class="design-check"><input type="checkbox" name="bold" id="designBold" {% if design.bold %}checked{% endif %}> Bold text</label>
+        <label class="design-check"><input type="checkbox" name="italic" id="designItalic" {% if design.italic %}checked{% endif %}> Italic text</label>
+        <div class="design-preview" id="designPreview"><b>Live preview</b><p>Titles, notes and chart colours use free local styling.</p></div>
+        <button class="btn-primary">Save Design</button>
+      </form><form method="post"><input type="hidden" name="action" value="reset_design"><button class="btn-secondary">Reset to Default</button></form></details>
+    </div>
+  </div>
+
+  <div class="builder-layout">
+    <main class="builder-main">
+      <header class="presentation-title"><h1>{{ dashboard.title }}</h1><p>{{ dashboard.description }}</p></header>
+      <section id="dashboardWidgets" class="widget-grid" data-dashboard-id="{{ dashboard.id }}">
+        {% for widget in widgets %}
+        <article class="dashboard-widget card" style="grid-column:span {{ widget.config_data.width|default(1) }};min-height:{{ widget.config_data.height|default(320) }}px" draggable="{% if not presentation %}true{% else %}false{% endif %}" data-widget-id="{{ widget.id }}">
+          <div class="widget-header"><h2>{{ widget.title }}</h2>
+            {% if not presentation %}<div class="widget-actions">
+              {% if widget.widget_type=='chart' %}<details><summary>Edit</summary><form method="post" class="widget-form chart-edit-form"><input type="hidden" name="action" value="update_chart"><input type="hidden" name="widget_id" value="{{ widget.id }}"><input type="hidden" name="dataset_id" value="{{ widget.config_data.dataset_id }}">
+                <label>Chart type<select name="chart_type">{% for chart_type in ['bar','line','pie','scatter','histogram','heatmap','box','area'] %}<option value="{{ chart_type }}" {% if widget.config_data.chart_type==chart_type %}selected{% endif %}>{{ chart_type|title }}</option>{% endfor %}</select></label>
+                <label>X-axis / category<select name="x_col" required>{% for col in widget.editable_columns %}<option value="{{ col }}" {% if widget.config_data.x_col==col %}selected{% endif %}>{{ col }}</option>{% endfor %}</select></label>
+                <label>Y-axis<select name="y_col"><option value="">Record count</option>{% for col in widget.editable_columns %}<option value="{{ col }}" {% if widget.config_data.y_col==col %}selected{% endif %}>{{ col }}</option>{% endfor %}</select></label>
+                <label>Aggregation<select name="aggregation">{% for operation,label in aggregations.items() %}<option value="{{ operation }}" {% if widget.config_data.aggregation==operation %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+                <label>Title<input name="title" value="{{ widget.title }}" required></label>
+                <label>X-axis label<input name="x_label" value="{{ widget.config_data.x_label or '' }}"></label>
+                <label>Y-axis label<input name="y_label" value="{{ widget.config_data.y_label or '' }}"></label>
+                <label>Filter column<select name="filter_column"><option value="">No chart-specific filter</option>{% for col in widget.editable_columns %}<option value="{{ col }}" {% if widget.config_data.filter_column==col %}selected{% endif %}>{{ col }}</option>{% endfor %}</select></label>
+                <label>Filter value<input name="filter_value" value="{{ widget.config_data.filter_value or '' }}"></label>
+                <button class="btn-primary">Update Chart</button>
+              </form></details>{% endif %}
+              <button class="drag-handle" type="button" title="Drag to reorder">↕</button>
+              <details><summary>Resize</summary><form method="post" class="resize-form"><input type="hidden" name="action" value="resize_widget"><input type="hidden" name="widget_id" value="{{ widget.id }}"><label>Width<select name="width"><option value="1" {% if widget.config_data.width|default(1)==1 %}selected{% endif %}>Half</option><option value="2" {% if widget.config_data.width|default(1)==2 %}selected{% endif %}>Full</option></select></label><label>Height<select name="height">{% for size in [220,320,440,560] %}<option value="{{ size }}" {% if widget.config_data.height|default(320)==size %}selected{% endif %}>{{ size }}px</option>{% endfor %}</select></label><button class="btn-secondary">Save size</button></form></details>
+              <form method="post"><input type="hidden" name="action" value="remove_widget"><input type="hidden" name="widget_id" value="{{ widget.id }}"><button class="btn-delete">Remove</button></form>
+            </div>{% endif %}
+          </div>
+          {% if widget.error %}<p class="alert alert-warning">{{ widget.error }}</p>
+          {% elif widget.widget_type=='chart' %}<div class="dashboard-chart" id="widget-chart-{{ widget.id }}"></div><script>Plotly.newPlot("widget-chart-{{ widget.id }}", JSON.parse({{ widget.chart_json|tojson }}).data, JSON.parse({{ widget.chart_json|tojson }}).layout, {responsive:true,displaylogo:false});</script>
+          {% elif widget.widget_type=='kpi' %}<div class="widget-kpi"><strong>{{ widget.value }}</strong><span>{{ widget.config_data.aggregation|title }} · {{ widget.config_data.column }}</span></div>
+          {% elif widget.widget_type=='text' %}<div class="widget-text">{{ widget.config_data.text }}</div>
+          {% elif widget.widget_type=='answer' %}<div class="widget-answer"><small>{{ widget.question }}</small><p>{{ widget.answer.answer }}</p><small>{{ widget.answer.calculation or '' }}</small></div>{% endif %}
+        </article>
+        {% else %}<section class="card empty-state"><h2>Your dashboard is empty</h2><p>Add a chart, KPI, heading, or explanation above.</p></section>{% endfor %}
+      </section>
+    </main>
+    <aside class="ask-panel card" id="askPanel">
+      <div class="ask-panel-header"><div><h2>Ask Your Data</h2><small>Answers use your uploaded values</small></div><button type="button" id="collapseAsk" aria-label="Collapse Ask Your Data">−</button></div>
+      <form method="post" class="ask-form"><input type="hidden" name="action" value="ask"><label>Dataset<select name="dataset_id" required>{% for d in datasets %}<option value="{{ d.id }}" {% if ask_dataset_id|string==d.id|string or (not ask_dataset_id and source_dataset_id|string==d.id|string) %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label><label>Your question<textarea name="question" rows="3" required placeholder="e.g. What is the average Revenue?">{{ ask_question }}</textarea></label><button class="btn-primary">Ask</button></form>
+      <div class="suggestions"><b>Try asking</b>{% for suggestion in suggestions %}<button type="button" class="question-suggestion">{{ suggestion }}</button>{% endfor %}</div>
+      {% if ask_result %}<section class="ask-answer"><small>Answer</small><p>{{ ask_result.answer }}</p>{% if ask_result.calculation %}<small>{{ ask_result.calculation }}</small><form method="post"><input type="hidden" name="action" value="add_answer"><input type="hidden" name="dataset_id" value="{{ ask_dataset_id }}"><input type="hidden" name="question" value="{{ ask_question }}"><button class="btn-secondary">Add answer to dashboard</button></form>{% if ask_result.chart %}<div id="askAnswerChart" class="ask-answer-chart"></div><script>const answerFigure=JSON.parse({{ ask_result.chart|tojson }});Plotly.newPlot("askAnswerChart",answerFigure.data,answerFigure.layout,{responsive:true,displaylogo:false});</script><form method="post"><input type="hidden" name="action" value="add_answer_chart"><input type="hidden" name="dataset_id" value="{{ ask_dataset_id }}"><input type="hidden" name="question" value="{{ ask_question }}"><button class="btn-secondary">Add supporting chart</button></form>{% endif %}{% endif %}</section>{% endif %}
+    </aside>
+  </div>
+  {% endif %}
+</div>
+<script>
+{% if presentation %}document.body.classList.add("presentation-mode");{% endif %}
+document.querySelectorAll(".question-suggestion").forEach(button => button.addEventListener("click", () => {
+  const question = document.querySelector(".ask-form textarea[name='question']");
+  if (question) question.value = button.textContent.trim();
+}));
+const askPanel = document.getElementById("askPanel");
+const collapseAsk = document.getElementById("collapseAsk");
+if (collapseAsk && askPanel) collapseAsk.addEventListener("click", () => {
+  askPanel.classList.toggle("collapsed");
+  collapseAsk.textContent = askPanel.classList.contains("collapsed") ? "+" : "−";
+});
+const presentationAskToggle = document.getElementById("togglePresentationAsk");
+if (presentationAskToggle && askPanel) presentationAskToggle.addEventListener("click", () => {
+  const hidden = askPanel.classList.toggle("presentation-hidden");
+  presentationAskToggle.textContent = hidden ? "Show Ask Your Data" : "Hide Ask Your Data";
+  presentationAskToggle.setAttribute("aria-pressed", String(hidden));
+});
+const fullscreenToggle = document.getElementById("fullscreenToggle");
+if (fullscreenToggle) {
+  const updateFullscreenLabel = () => {
+    const full = Boolean(document.fullscreenElement);
+    fullscreenToggle.textContent = full ? "Exit Full Screen" : "Enter Full Screen";
+    fullscreenToggle.setAttribute("aria-pressed", String(full));
+  };
+  fullscreenToggle.addEventListener("click", async () => {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      else await document.exitFullscreen();
+    } catch (error) {
+      window.alert(`Full screen could not be changed: ${error.message}`);
+    }
+  });
+  document.addEventListener("fullscreenchange", updateFullscreenLabel);
+  updateFullscreenLabel();
+}
+const designForm = document.getElementById("designForm");
+const designPreview = document.getElementById("designPreview");
+if (designForm && designPreview) {
+  const updateDesignPreview = () => {
+    designPreview.style.fontFamily = document.getElementById("designFont").value;
+    designPreview.style.fontSize = `${document.getElementById("designSize").value}px`;
+    designPreview.style.color = document.getElementById("designColor").value;
+    designPreview.style.textAlign = document.getElementById("designAlignment").value;
+    designPreview.style.fontWeight = document.getElementById("designBold").checked ? "700" : "400";
+    designPreview.style.fontStyle = document.getElementById("designItalic").checked ? "italic" : "normal";
+    designPreview.style.backgroundColor = document.getElementById("designChartBackground").value;
+    designPreview.querySelector("b").style.color = document.getElementById("designChartTitle").value;
+    designPreview.querySelector("p").style.color = document.getElementById("designChartText").value;
+  };
+  designForm.querySelectorAll("input,select").forEach(input => input.addEventListener("input", updateDesignPreview));
+  updateDesignPreview();
+}
+document.querySelectorAll(".numeric-slicer-range").forEach(input => input.addEventListener("input", () => {
+  input.previousElementSibling.textContent = input.value;
+}));
+const widgetList = document.getElementById("dashboardWidgets");
+if (widgetList) {
+  let moving;
+  widgetList.querySelectorAll(".dashboard-widget[draggable=true]").forEach(widget => {
+    widget.addEventListener("dragstart", () => { moving = widget; widget.classList.add("dragging"); });
+    widget.addEventListener("dragend", async () => {
+      widget.classList.remove("dragging");
+      const ids = Array.from(widgetList.querySelectorAll(".dashboard-widget")).map(item => Number(item.dataset.widgetId));
+      await fetch(`/dashboard-builder/${widgetList.dataset.dashboardId}/reorder`, {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({widget_ids: ids})
+      });
+    });
+    widget.addEventListener("dragover", event => {
+      event.preventDefault();
+      if (moving && moving !== widget) {
+        const box = widget.getBoundingClientRect();
+        widgetList.insertBefore(moving, event.clientY > box.top + box.height / 2 ? widget.nextSibling : widget);
+      }
+    });
+  });
+}
+</script>
+{% endblock %}

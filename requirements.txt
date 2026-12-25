@@ -1,0 +1,10 @@
+Flask>=3.1
+Werkzeug>=3.1
+pandas>=2.2
+numpy>=2.0
+scikit-learn>=1.6
+plotly>=6.1.1,<7
+kaleido>=1.0.0,<2
+reportlab>=4.2
+openpyxl>=3.1
+xlrd>=2.0.1
